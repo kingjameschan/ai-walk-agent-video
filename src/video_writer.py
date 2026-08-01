@@ -24,6 +24,33 @@ def _font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
+def _compact_timesteps(timesteps: int) -> str:
+    if timesteps >= 10_000:
+        return f"{timesteps / 10_000:.1f} 万步"
+    return f"{timesteps:,} 步"
+
+
+def _hud_lines(
+    entry: dict[str, Any], entry_index: int, entry_count: int
+) -> tuple[str, str, str, str]:
+    metrics = entry["metrics"]
+    progress = f"策略 {entry_index + 1} / {entry_count}"
+    training = (
+        f"训练 {_compact_timesteps(int(entry['timesteps']))}  ·  "
+        f"目标 {entry['target_speed']:.2f} m/s  ·  "
+        f"辅助 {entry.get('assist_strength', 0.0):.2f}"
+    )
+    if metrics.get("goal_distance") is not None:
+        training += f"  ·  终点 {float(metrics['goal_distance']):.0f} m"
+    performance = (
+        f"站立 {metrics['longest_alive_seconds']:.1f} s  ·  "
+        f"位移 {metrics['best_distance']:.2f} m  ·  "
+        f"交替换步 {metrics.get('alternating_steps', 0)}  ·  "
+        f"摔倒 {metrics['falls']}"
+    )
+    return "AI 学习走路", progress, training, performance
+
+
 class RawVideoWriter:
     def __init__(self, path: Path, width: int, height: int, fps: int) -> None:
         ffmpeg = shutil.which("ffmpeg")
@@ -120,40 +147,26 @@ def _overlay(
     image.paste(scene, (0, header_height))
     draw = ImageDraw.Draw(image)
     scale = min(width / 1280.0, output_height / 720.0)
-    title_font = _font(max(15, round(30 * scale)))
-    body_font = _font(max(11, round(19 * scale)))
-    small_font = _font(max(10, round(17 * scale)))
+    title_font = _font(max(15, round(26 * scale)))
+    body_font = _font(max(11, round(18 * scale)))
+    small_font = _font(max(10, round(16 * scale)))
     margin = max(14, round(28 * scale))
 
+    title, progress, line1, line2 = _hud_lines(entry, entry_index, entry_count)
     draw.text(
-        (margin, max(8, round(13 * scale))),
-        "AI 学习走路 · 完整训练过程",
+        (margin, max(7, round(10 * scale))),
+        title,
         font=title_font,
         fill=(245, 248, 250, 255),
     )
-    timesteps = int(entry["timesteps"])
     metrics = entry["metrics"]
-    display_update = int(entry.get("display_update", entry.get("update", entry_index)))
-    display_total = int(entry.get("display_total_updates", entry_count - 1))
-    line1 = (
-        f"更新 {display_update:03d}/{display_total:03d}   训练步数 {timesteps:,}   "
-        f"目标 {entry['target_speed']:.2f}m/s   辅助 {entry.get('assist_strength', 0.0):.2f}"
-    )
-    if metrics.get("goal_distance") is not None:
-        line1 += f"   终点 {float(metrics['goal_distance']):.0f}米"
-    line2 = (
-        f"站立 {metrics['longest_alive_seconds']:.1f}秒   "
-        f"位移 {metrics['best_distance']:.2f}米   "
-        f"换步 {metrics.get('alternating_steps', 0)}   "
-        f"脚序 {metrics.get('foot_crossings', 0)}   "
-        f"摔倒 {metrics['falls']}"
-    )
-    line1_y = max(43, round(53 * scale))
-    line2_y = max(64, round(79 * scale))
-    draw.text((margin, line1_y), line1, font=body_font, fill=(190, 213, 224, 255))
-    draw.text((margin, line2_y), line2, font=small_font, fill=(137, 196, 215, 255))
+    line1_y = max(39, round(45 * scale))
+    line2_y = max(61, round(72 * scale))
+    draw.text((margin, line1_y), line1, font=body_font, fill=(190, 207, 216, 255))
+    draw.text((margin, line2_y), line2, font=small_font, fill=(105, 199, 220, 255))
 
-    right_text = "固定种子 · 每个策略仅一次机会"
+    right_text = progress
+    right_color = (162, 177, 186, 255)
     outcome = str(metrics.get("outcome") or "")
     hold_frames = int(metrics.get("hold_frames") or 0)
     if outcome and hold_frames > 0 and frame_index >= max(0, frame_count - hold_frames):
@@ -162,14 +175,20 @@ def _overlay(
             "fall": "完整摔倒",
             "deadlock": "停滞，无法继续",
         }
-        right_text = f"本次结果：{outcome_labels.get(outcome, outcome)}"
+        outcome_colors = {
+            "success": (107, 211, 157, 255),
+            "fall": (236, 155, 105, 255),
+            "deadlock": (226, 190, 100, 255),
+        }
+        right_text = f"结果：{outcome_labels.get(outcome, outcome)}"
+        right_color = outcome_colors.get(outcome, right_color)
     right_box = draw.textbbox((0, 0), right_text, font=small_font)
     right_width = right_box[2] - right_box[0]
     draw.text(
-        (width - right_width - margin, max(12, round(22 * scale))),
+        (width - right_width - margin, max(10, round(16 * scale))),
         right_text,
         font=small_font,
-        fill=(178, 186, 192, 255),
+        fill=right_color,
     )
 
     bar_x0 = margin
@@ -177,7 +196,7 @@ def _overlay(
     bar_y0 = header_height - max(8, round(10 * scale))
     bar_y1 = header_height - max(3, round(4 * scale))
     draw.rounded_rectangle((bar_x0, bar_y0, bar_x1, bar_y1), radius=3, fill=(42, 49, 54, 255))
-    fraction = (display_update + 1) / max(1, display_total + 1)
+    fraction = (entry_index + 1) / max(1, entry_count)
     draw.rounded_rectangle(
         (bar_x0, bar_y0, bar_x0 + (bar_x1 - bar_x0) * fraction, bar_y1),
         radius=3,
