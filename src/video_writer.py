@@ -14,9 +14,8 @@ from walk_env import PlanarHumanoidEnv
 
 def _font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     candidates = (
-        Path(r"C:\Windows\Fonts\msyh.ttc"),
-        Path(r"C:\Windows\Fonts\msyhbd.ttc"),
-        Path(r"C:\Windows\Fonts\simhei.ttf"),
+        Path(r"C:\Windows\Fonts\segoeui.ttf"),
+        Path(r"C:\Windows\Fonts\arial.ttf"),
     )
     for candidate in candidates:
         if candidate.exists():
@@ -25,30 +24,32 @@ def _font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
 
 
 def _compact_timesteps(timesteps: int) -> str:
-    if timesteps >= 10_000:
-        return f"{timesteps / 10_000:.1f} 万步"
-    return f"{timesteps:,} 步"
+    if timesteps >= 1_000_000:
+        return f"{timesteps / 1_000_000:.2f}M steps"
+    if timesteps >= 1_000:
+        return f"{timesteps / 1_000:.1f}K steps"
+    return f"{timesteps:,} steps"
 
 
 def _hud_lines(
     entry: dict[str, Any], entry_index: int, entry_count: int
 ) -> tuple[str, str, str, str]:
     metrics = entry["metrics"]
-    progress = f"策略 {entry_index + 1} / {entry_count}"
+    progress = f"Policy {entry_index + 1} / {entry_count}"
     training = (
-        f"训练 {_compact_timesteps(int(entry['timesteps']))}  ·  "
-        f"目标 {entry['target_speed']:.2f} m/s  ·  "
-        f"辅助 {entry.get('assist_strength', 0.0):.2f}"
+        f"Training {_compact_timesteps(int(entry['timesteps']))}  |  "
+        f"Target {entry['target_speed']:.2f} m/s  |  "
+        f"Assist {entry.get('assist_strength', 0.0):.2f}"
     )
     if metrics.get("goal_distance") is not None:
-        training += f"  ·  终点 {float(metrics['goal_distance']):.0f} m"
+        training += f"  |  Finish {float(metrics['goal_distance']):.0f} m"
     performance = (
-        f"站立 {metrics['longest_alive_seconds']:.1f} s  ·  "
-        f"位移 {metrics['best_distance']:.2f} m  ·  "
-        f"交替换步 {metrics.get('alternating_steps', 0)}  ·  "
-        f"摔倒 {metrics['falls']}"
+        f"Upright {metrics['longest_alive_seconds']:.1f} s  |  "
+        f"Distance {metrics['best_distance']:.2f} m  |  "
+        f"Alternating steps {metrics.get('alternating_steps', 0)}  |  "
+        f"Falls {metrics['falls']}"
     )
-    return "AI 学习走路", progress, training, performance
+    return "AI Learns to Walk", progress, training, performance
 
 
 class RawVideoWriter:
@@ -171,16 +172,16 @@ def _overlay(
     hold_frames = int(metrics.get("hold_frames") or 0)
     if outcome and hold_frames > 0 and frame_index >= max(0, frame_count - hold_frames):
         outcome_labels = {
-            "success": "完成目标",
-            "fall": "完整摔倒",
-            "deadlock": "停滞，无法继续",
+            "success": "Goal reached",
+            "fall": "Full fall",
+            "deadlock": "Unable to continue",
         }
         outcome_colors = {
             "success": (107, 211, 157, 255),
             "fall": (236, 155, 105, 255),
             "deadlock": (226, 190, 100, 255),
         }
-        right_text = f"结果：{outcome_labels.get(outcome, outcome)}"
+        right_text = f"Result: {outcome_labels.get(outcome, outcome)}"
         right_color = outcome_colors.get(outcome, right_color)
     right_box = draw.textbbox((0, 0), right_text, font=small_font)
     right_width = right_box[2] - right_box[0]

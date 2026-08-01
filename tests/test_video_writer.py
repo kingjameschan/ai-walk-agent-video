@@ -4,9 +4,9 @@ from video_writer import _compact_timesteps, _hud_lines
 
 
 def test_compact_timesteps_uses_readable_units() -> None:
-    assert _compact_timesteps(3_698_688) == "369.9 万步"
-    assert _compact_timesteps(93_312) == "9.3 万步"
-    assert _compact_timesteps(933) == "933 步"
+    assert _compact_timesteps(3_698_688) == "3.70M steps"
+    assert _compact_timesteps(93_312) == "93.3K steps"
+    assert _compact_timesteps(933) == "933 steps"
 
 
 def test_hud_is_compact_and_uses_human_strategy_count() -> None:
@@ -26,9 +26,11 @@ def test_hud_is_compact_and_uses_human_strategy_count() -> None:
 
     title, progress, training, performance = _hud_lines(entry, 903, 934)
 
-    assert title == "AI 学习走路"
-    assert progress == "策略 904 / 934"
-    assert training == "训练 369.9 万步  ·  目标 0.80 m/s  ·  辅助 0.04"
-    assert performance == "站立 14.8 s  ·  位移 13.69 m  ·  交替换步 30  ·  摔倒 0"
-    assert "固定种子" not in "".join((title, progress, training, performance))
-    assert "脚序" not in performance
+    assert title == "AI Learns to Walk"
+    assert progress == "Policy 904 / 934"
+    assert training == "Training 3.70M steps  |  Target 0.80 m/s  |  Assist 0.04"
+    assert performance == (
+        "Upright 14.8 s  |  Distance 13.69 m  |  Alternating steps 30  |  Falls 0"
+    )
+    assert "fixed seed" not in "".join((title, progress, training, performance)).lower()
+    assert "foot order" not in performance.lower()
