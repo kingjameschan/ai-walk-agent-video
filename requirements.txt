@@ -1,0 +1,7 @@
+gymnasium>=1.1,<2
+mujoco>=3.3,<4
+stable-baselines3>=2.6,<3
+numpy>=1.26,<3
+Pillow>=10,<13
+tensorboard>=2.18,<3
+pytest>=8,<10
